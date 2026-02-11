@@ -1,0 +1,410 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  projects      Project[]    @relation("ProjectOwner")
+  assignedTasks TaskAssignees[]
+  comments      Comment[]
+  activities    Activity[]
+  testFeedbacks TestFeedback[]
+  userTestAssignments UserTestAssignment[]
+  notifications Notification[]
+  notificationPreferences NotificationPreference[]
+  userMetrics   UserMetrics[]
+}
+
+model Account {
+  id                 String  @id @default(cuid())
+  userId             String
+  type               String
+  provider           String
+  providerAccountId  String
+  refresh_token      String? @db.Text
+  access_token       String? @db.Text
+  expires_at         Int?
+  token_type         String?
+  scope              String?
+  id_token           String? @db.Text
+  session_state      String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  name        String
+  description String?  @db.Text
+  color       String   @default("#6366f1")
+  status      ProjectStatus @default(ACTIVE)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  ownerId     String
+  owner       User     @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  tasks       Task[]
+  tags        Tag[]
+  milestones  Milestone[]
+  testCampaigns TestCampaign[]
+  notifications Notification[]
+  reports     Report[]
+  projectMetrics ProjectMetrics[]
+}
+
+model Task {
+  id          String      @id @default(cuid())
+  title       String
+  description String?     @db.Text
+  priority    Priority    @default(MEDIUM)
+  status      TaskStatus  @default(TODO)
+  order       Int         @default(0)
+  dueDate     DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  completedAt DateTime?
+
+  projectId   String
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  parentId    String?
+  parent      Task?       @relation("SubTasks", fields: [parentId], references: [id])
+  subtasks    Task[]      @relation("SubTasks")
+
+  assigneeIds String[]
+  assignees   TaskAssignees[]
+
+  tags        TaskTags[]
+  comments    Comment[]
+  activities  Activity[]
+  notifications Notification[]
+}
+
+model TaskAssignees {
+  taskId String
+  userId String
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, userId])
+}
+
+model Tag {
+  id        String   @id @default(cuid())
+  name      String
+  color     String   @default("#6366f1")
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  tasks     TaskTags[]
+}
+
+model TaskTags {
+  taskId String
+  tagId  String
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, tagId])
+}
+
+model Milestone {
+  id          String   @id @default(cuid())
+  name        String
+  description String?  @db.Text
+  dueDate     DateTime?
+  completed   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+}
+
+model Activity {
+  id        String       @id @default(cuid())
+  action    ActivityType
+  details   String?      @db.Text
+  createdAt DateTime     @default(now())
+
+  taskId    String?
+  task      Task?        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  userId    String?
+  user      User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ARCHIVED
+  COMPLETED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  TESTING
+  FIXING
+  DONE
+  DEPLOYED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ActivityType {
+  TASK_CREATED
+  TASK_UPDATED
+  TASK_STATUS_CHANGED
+  TASK_ASSIGNED
+  TASK_COMPLETED
+  COMMENT_ADDED
+  PROJECT_CREATED
+  PROJECT_UPDATED
+}
+
+model TestCampaign {
+  id          String   @id @default(cuid())
+  name        String
+  description String?  @db.Text
+  status      TestCampaignStatus @default(DRAFT)
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  testCases   TestCase[]
+  feedbacks   TestFeedback[]
+  userTestAssignments UserTestAssignment[]
+}
+
+model TestCase {
+  id          String   @id @default(cuid())
+  title       String
+  steps       String?  @db.Text
+  expectedResult String? @db.Text
+  priority    Priority @default(MEDIUM)
+  status      TestCaseStatus @default(PENDING)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  campaignId  String
+  campaign    TestCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  feedbacks   TestFeedback[]
+}
+
+model TestFeedback {
+  id          String   @id @default(cuid())
+  content     String   @db.Text
+  status      FeedbackStatus @default(OPEN)
+  severity    BugSeverity @default(INFO)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  campaignId  String
+  campaign    TestCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  testCaseId  String?
+  testCase    TestCase?  @relation(fields: [testCaseId], references: [id])
+
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserTestAssignment {
+  id          String   @id @default(cuid())
+  userId      String
+  campaignId  String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaign    TestCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  assignedAt  DateTime @default(now())
+
+  @@unique([userId, campaignId])
+}
+
+enum TestCampaignStatus {
+  DRAFT
+  PLANNING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum TestCaseStatus {
+  PENDING
+  PASSED
+  FAILED
+  BLOCKED
+  SKIPPED
+}
+
+enum FeedbackStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  CLOSED
+}
+
+enum BugSeverity {
+  INFO
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  type        NotificationType
+  title       String
+  message     String   @db.Text
+  read        Boolean  @default(false)
+  data        Json?
+  createdAt   DateTime @default(now())
+
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Links opcionais
+  taskId      String?
+  task        Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  projectId   String?
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model NotificationPreference {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  emailOnAssignment    Boolean @default(true)
+  emailOnComment       Boolean @default(true)
+  emailOnMention       Boolean @default(true)
+  emailOnDueDate       Boolean @default(true)
+  pushOnAssignment     Boolean @default(true)
+  pushOnComment        Boolean @default(true)
+  pushOnMention        Boolean @default(true)
+  pushOnDueDate        Boolean @default(true)
+  
+  updatedAt   DateTime @updatedAt
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_UNASSIGNED
+  COMMENT_ADDED
+  MENTION
+  DUE_DATE_REMINDER
+  PROJECT_INVITED
+  TASK_STATUS_CHANGED
+  TEST_FEEDBACK_RECEIVED
+}
+
+model Report {
+  id          String   @id @default(cuid())
+  name        String
+  type        ReportType
+  parameters  Json?
+  result      Json?
+  generatedBy String?
+  createdAt   DateTime @default(now())
+  
+  projectId   String?
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model ProjectMetrics {
+  id          String   @id @default(cuid())
+  date        DateTime @db.Date
+  
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  totalTasks          Int @default(0)
+  completedTasks      Int @default(0)
+  inProgressTasks     Int @default(0)
+  overdueTasks        Int @default(0)
+  avgCompletionDays   Float?
+  createdAt   DateTime @default(now())
+
+  @@unique([projectId, date])
+}
+
+model UserMetrics {
+  id          String   @id @default(cuid())
+  date        DateTime @db.Date
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasksCompleted   Int @default(0)
+  tasksAssigned   Int @default(0)
+  avgResponseTime  Float? // em horas
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, date])
+}
+
+enum ReportType {
+  PROJECT_SUMMARY
+  TASK_BURNDOWN
+  TEAM_VELOCITY
+  INDIVIDUAL_PERFORMANCE
+  CUSTOM
+}

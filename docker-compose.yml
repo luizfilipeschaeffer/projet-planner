@@ -1,0 +1,38 @@
+# Docker Compose - Ambiente de desenvolvimento
+# Uso: docker compose -f docker-compose-dev.yaml up -d
+# Só banco: docker compose -f docker-compose-dev.yaml up -d db
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: project-planner-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-project_planner}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-project_planner}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # App Next.js (opcional): descomente quando tiver um Dockerfile no projeto.
+  # Para desenvolvimento local: docker compose up -d db && npm run dev
+  # app:
+  #   build: .
+  #   container_name: project-planner-app
+  #   ports:
+  #     - "3000:3000"
+  #   environment:
+  #     DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-project_planner}?schema=public
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
+
+volumes:
+  postgres_data:
